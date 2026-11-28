@@ -6118,6 +6118,8 @@ try {
   // - Foto 100% -> Baru muncul peringatan konfirmasi sebelum kirim final
   // ==========================================================
   function requestSubmitConfirmation() {
+    if (isSubmittingLaporan) return;
+
     // Validasi Langkah 1
     if (!validateStep1()) {
       goToStep(1);
@@ -6126,8 +6128,7 @@ try {
 
     const list = getLaporanDB();
     const activeLap = activeEditingReportId ? findActiveReport(list, activeEditingReportId) : null;
-    const hasSubmitted0 = !!(activeEditingReportId && activeLap && activeLap.foto && activeLap.foto.length >= 1);
-    const hasSubmitted50 = !!(activeEditingReportId && activeLap && (parseInt(activeLap.progres, 10) >= 50 || activeLap.status === "proses" || activeLap.status === "selesai") && activeLap.foto && activeLap.foto.length >= 2);
+    const { hasSubmitted0, hasSubmitted50 } = getStageStatus(activeLap);
 
     // 1. TAHAP AWAL (0%): Belum kirim 0% -> Kirim Laporan Awal (Admin mode bebas cek tanpa wajib foto)
     if (!hasSubmitted0) {
