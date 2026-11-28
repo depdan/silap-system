@@ -6210,7 +6210,31 @@ try {
     if (modal) modal.style.display = "none";
   }
 
+  let isSubmittingLaporan = false;
+
+  function setSubmitButtonLoading(loading, stageText = "Mengirim...") {
+    isSubmittingLaporan = loading;
+    const btnSubmit = document.getElementById("btn-submit-mobile-lapor");
+    const btnSubmitText = document.getElementById("btn-submit-text");
+    const btnFinalModal = document.getElementById("btn-final-submit");
+
+    if (btnSubmit) {
+      btnSubmit.disabled = loading;
+      btnSubmit.style.opacity = loading ? "0.6" : "1";
+      btnSubmit.style.cursor = loading ? "not-allowed" : "pointer";
+    }
+    if (btnFinalModal) {
+      btnFinalModal.disabled = loading;
+      btnFinalModal.style.opacity = loading ? "0.6" : "1";
+      btnFinalModal.style.cursor = loading ? "not-allowed" : "pointer";
+    }
+    if (loading && btnSubmitText) {
+      btnSubmitText.textContent = stageText;
+    }
+  }
+
   function executeSubmitConfirmed() {
+    if (isSubmittingLaporan) return;
     const chk = document.getElementById("chk-confirm-agree");
     if (chk && !chk.checked) {
       showToast("Harap centang konfirmasi bahwa seluruh data dan 3 foto sudah sesuai!", "warning");
@@ -6224,6 +6248,8 @@ try {
   // SUBMIT LAPORAN HARIAN (1 SESI AWAL 0% -> SESI LANJUTAN SELESAI)
   // ==========================================================
   async function submitMobileLaporan() {
+    if (isSubmittingLaporan) return;
+
     // Validasi Langkah 1
     if (!validateStep1()) {
       goToStep(1);
@@ -6248,257 +6274,268 @@ try {
     const loc = getEffectiveLocation();
     const activeAddr = loc.fullAddress;
 
-    // -------------------------------------------------------------
-    // TAHAP 1: KIRIM LAPORAN AWAL (0%) -> MEMBUKA TAHAP 50%
-    // -------------------------------------------------------------
-    if (!hasSubmitted0) {
-      if (!mobilePhotoSebelum && !isSuperAdminMode()) {
-        showToast("Wajib mengambil Foto 1 (Sebelum 0%) terlebih dahulu sebelum mengirim!", "warning");
-        const c1 = document.getElementById("slot-sebelum");
-        if (c1) c1.scrollIntoView({ behavior: "smooth", block: "center" });
+    setSubmitButtonLoading(true, "Sedang Menyimpan Laporan...");
+
+    try {
+      // -------------------------------------------------------------
+      // TAHAP 1: KIRIM LAPORAN AWAL (0%) -> MEMBUKA TAHAP 50%
+      // -------------------------------------------------------------
+      if (!hasSubmitted0) {
+        if (!mobilePhotoSebelum && !isSuperAdminMode()) {
+          showToast("Wajib mengambil Foto 1 (Sebelum 0%) terlebih dahulu sebelum mengirim!", "warning");
+          const c1 = document.getElementById("slot-sebelum");
+          if (c1) c1.scrollIntoView({ behavior: "smooth", block: "center" });
+          return;
+        }
+        const reportId = generateNextJobNumber();
+        const presentNames = teamMembers.filter(m => m.present).map(m => m.name).join(", ");
+        
+        const fotoList = mobilePhotoSebelum
+          ? [{ src: mobilePhotoSebelum, timestamp: tgl, name: "sebelum_" + reportId + ".jpg", tahap: "Sebelum (0%)" }]
+          : [];
+
+        const reportData = {
+          id: reportId,
+          noPekerjaan: reportId,
+          minggu: periodeHarian,
+          rw: mobileRw,
+          kat: mobileSelectedKat,
+          tugasKe: mobileSelectedTugas || "Tugas 1",
+          jenisPekerjaan: mobileSelectedJob,
+          judul: (mobileSelectedTugas || "Tugas 1") + ": " + mobileSelectedJob + " - " + activeAddr,
+          targetMeter: targetMeterVal,
+          deskripsi: catatan || ("Penanganan " + mobileSelectedJob.toLowerCase() + " di " + activeAddr + "."),
+          alamat: activeAddr,
+          lokasiDetail: patokanVal || ("Lokasi pengerjaan di area " + mobileRw),
+          kendala: catatan || "Pekerjaan awal dimulai di lapangan.",
+          petugas: officer,
+          regu: mobileRegu || (document.getElementById("u-regu-inp") ? document.getElementById("u-regu-inp").value.trim() : "Regu 1"),
+          role: mobileOfficerRole,
+          noHp: noHp,
+          jumlahPetugas: jmlPetugas,
+          anggotaHadir: presentNames,
+          wilayah: currentUser ? currentUser.wilayah : "jaktim",
+          kelurahan: "Kel. Pekayon",
+          status: "proses",
+          progres: 0,
+          tanggal: tgl,
+          isoDate: currentCalendarDateStr || (now.toISOString().split("T")[0]),
+          gpsLat: loc.lat,
+          gpsLng: loc.lng,
+          foto: fotoList
+        };
+
+        list.unshift(reportData);
+        await saveLaporanDB(list);
+        userReports = list;
+
+        localStorage.setItem("silap_active_task_id", reportId);
+        activeEditingReportId = reportId;
+        mobileProgres = 50;
+
+        showToast("✓ Laporan Awal (0%) Berhasil Terkirim! Tahap 50% kini terbuka.", "success");
+        updateTaskProgressStates();
+        renderUserHistory();
+
+        // Langsung bertahan di Langkah 2 (Formulir Progres & Foto)
+        switchUserTab("form");
+        goToStep(2);
+        updateSesiState(reportData);
+        setTimeout(() => {
+          const c2 = document.getElementById("slot-proses");
+          if (c2) c2.scrollIntoView({ behavior: "smooth", block: "center" });
+        }, 150);
         return;
       }
-      const reportId = generateNextJobNumber();
-      const presentNames = teamMembers.filter(m => m.present).map(m => m.name).join(", ");
-      
-      const fotoList = mobilePhotoSebelum
-        ? [{ src: mobilePhotoSebelum, timestamp: tgl, name: "sebelum_" + reportId + ".jpg", tahap: "Sebelum (0%)" }]
-        : [];
 
-      const reportData = {
-        id: reportId,
-        noPekerjaan: reportId,
-        minggu: periodeHarian,
-        rw: mobileRw,
-        kat: mobileSelectedKat,
-        tugasKe: mobileSelectedTugas || "Tugas 1",
-        jenisPekerjaan: mobileSelectedJob,
-        judul: (mobileSelectedTugas || "Tugas 1") + ": " + mobileSelectedJob + " - " + activeAddr,
-        targetMeter: targetMeterVal,
-        deskripsi: catatan || ("Penanganan " + mobileSelectedJob.toLowerCase() + " di " + activeAddr + "."),
-        alamat: activeAddr,
-        lokasiDetail: patokanVal || ("Lokasi pengerjaan di area " + mobileRw),
-        kendala: catatan || "Pekerjaan awal dimulai di lapangan.",
-        petugas: officer,
-        regu: mobileRegu || (document.getElementById("u-regu-inp") ? document.getElementById("u-regu-inp").value.trim() : "Regu 1"),
-        role: mobileOfficerRole,
-        noHp: noHp,
-        jumlahPetugas: jmlPetugas,
-        anggotaHadir: presentNames,
-        wilayah: currentUser ? currentUser.wilayah : "jaktim",
-        kelurahan: "Kel. Pekayon",
-        status: "proses",
-        progres: 0,
-        tanggal: tgl,
-        isoDate: currentCalendarDateStr || (now.toISOString().split("T")[0]),
-        gpsLat: loc.lat,
-        gpsLng: loc.lng,
-        foto: fotoList
-      };
+      // -------------------------------------------------------------
+      // TAHAP 2: KIRIM PROGRES LAPANGAN (50%) -> MEMBUKA TAHAP 100%
+      // -------------------------------------------------------------
+      if (!hasSubmitted50) {
+        if (!mobilePhotoProses && !isSuperAdminMode()) {
+          showToast("Wajib mengambil Foto 2 (Proses Kerja 50%) terlebih dahulu sebelum mengirim!", "warning");
+          const c2 = document.getElementById("slot-proses");
+          if (c2) c2.scrollIntoView({ behavior: "smooth", block: "center" });
+          return;
+        }
+        let existingIndex = -1;
+        if (activeEditingReportId) {
+          existingIndex = list.findIndex(r => String(r.id) === String(activeEditingReportId) || String(r.noPekerjaan) === String(activeEditingReportId));
+        }
+        if (existingIndex === -1) {
+          existingIndex = list.findIndex(r => r.tugasKe === (mobileSelectedTugas || "Tugas 1") && r.status !== 'selesai');
+        }
 
-      list.unshift(reportData);
-      await saveLaporanDB(list);
-      userReports = list;
+        const reportId = existingIndex !== -1 ? (list[existingIndex].id || list[existingIndex].noPekerjaan) : generateNextJobNumber();
+        const oldLap = existingIndex !== -1 ? list[existingIndex] : {};
+        const presentNames = teamMembers.filter(m => m.present).map(m => m.name).join(", ");
 
-      localStorage.setItem("silap_active_task_id", reportId);
-      activeEditingReportId = reportId;
-      mobileProgres = 50;
+        const fotoList = [];
+        if (oldLap.foto && oldLap.foto[0] && oldLap.foto[0].src) {
+          fotoList.push(oldLap.foto[0]);
+        } else if (mobilePhotoSebelum) {
+          fotoList.push({ src: mobilePhotoSebelum, timestamp: tgl, name: "sebelum_" + reportId + ".jpg", tahap: "Sebelum (0%)" });
+        }
+        if (mobilePhotoProses) {
+          fotoList.push({ src: mobilePhotoProses, timestamp: tgl, name: "proses_" + reportId + ".jpg", tahap: "Proses (50%)" });
+        }
 
-      showToast("Laporan Awal (0%) berhasil dikirim! Tahap 50% sekarang terbuka. Silakan ambil Foto Proses Kerja!", "success");
-      updateTaskProgressStates();
-      renderUserHistory();
+        const updatedReport = {
+          ...oldLap,
+          id: oldLap.id || reportId,
+          noPekerjaan: oldLap.noPekerjaan || reportId,
+          minggu: oldLap.minggu || periodeHarian,
+          rw: mobileRw || oldLap.rw || "RW 01",
+          kat: mobileSelectedKat || oldLap.kat || "kebersihan",
+          tugasKe: mobileSelectedTugas || oldLap.tugasKe || "Tugas 1",
+          jenisPekerjaan: mobileSelectedJob || oldLap.jenisPekerjaan,
+          judul: (mobileSelectedTugas || oldLap.tugasKe || "Tugas 1") + ": " + (mobileSelectedJob || oldLap.jenisPekerjaan) + " - " + activeAddr,
+          targetMeter: targetMeterVal || oldLap.targetMeter || oldLap.target_meter || "",
+          deskripsi: catatan || oldLap.deskripsi || ("Penanganan " + (mobileSelectedJob || "").toLowerCase() + " di " + activeAddr + "."),
+          alamat: activeAddr,
+          lokasiDetail: patokanVal || oldLap.lokasiDetail || ("Lokasi pengerjaan di area " + mobileRw),
+          petugas: officer,
+          regu: mobileRegu || oldLap.regu || "Regu 1",
+          role: mobileOfficerRole,
+          noHp: noHp,
+          jumlahPetugas: jmlPetugas,
+          anggotaHadir: presentNames || oldLap.anggotaHadir,
+          wilayah: currentUser ? currentUser.wilayah : "jaktim",
+          kelurahan: "Kel. Pekayon",
+          status: "proses",
+          progres: 50,
+          tanggal: tgl,
+          isoDate: currentCalendarDateStr || (now.toISOString().split("T")[0]),
+          gpsLat: loc.lat,
+          gpsLng: loc.lng,
+          kendala: catatan || oldLap.kendala || "Pekerjaan sedang berlangsung di lapangan.",
+          foto: fotoList
+        };
 
-      // Langsung bertahan di Langkah 2 (Formulir Progres & Foto)
-      switchUserTab("form");
-      goToStep(2);
-      updateSesiState(reportData);
-      setTimeout(() => {
-        const c2 = document.getElementById("slot-proses");
-        if (c2) c2.scrollIntoView({ behavior: "smooth", block: "center" });
-      }, 150);
-      return;
-    }
+        if (existingIndex !== -1) {
+          list[existingIndex] = updatedReport;
+        } else {
+          list.unshift(updatedReport);
+        }
+        await saveLaporanDB(list);
+        userReports = list;
 
-    // -------------------------------------------------------------
-    // TAHAP 2: KIRIM PROGRES LAPANGAN (50%) -> MEMBUKA TAHAP 100%
-    // -------------------------------------------------------------
-    if (!hasSubmitted50) {
-      if (!mobilePhotoProses && !isSuperAdminMode()) {
-        showToast("Wajib mengambil Foto 2 (Proses Kerja 50%) terlebih dahulu sebelum mengirim!", "warning");
-        const c2 = document.getElementById("slot-proses");
-        if (c2) c2.scrollIntoView({ behavior: "smooth", block: "center" });
+        activeEditingReportId = updatedReport.id || updatedReport.noPekerjaan;
+        localStorage.setItem("silap_active_task_id", activeEditingReportId);
+        mobileProgres = 100;
+
+        showToast("✓ Progres Lapangan (50%) Berhasil Terkirim! Tahap 100% kini terbuka.", "success");
+        updateTaskProgressStates();
+        renderUserHistory();
+
+        // Langsung bertahan di Langkah 2
+        switchUserTab("form");
+        goToStep(2);
+        updateSesiState(updatedReport);
+        setTimeout(() => {
+          const c3 = document.getElementById("slot-sesudah");
+          if (c3) c3.scrollIntoView({ behavior: "smooth", block: "center" });
+        }, 150);
         return;
       }
-      let existingIndex = -1;
-      if (activeEditingReportId) {
-        existingIndex = list.findIndex(r => String(r.id) === String(activeEditingReportId) || String(r.noPekerjaan) === String(activeEditingReportId));
+
+      // -------------------------------------------------------------
+      // TAHAP 3: KIRIM LAPORAN TUNTAS (100% SELESAI)
+      // -------------------------------------------------------------
+      {
+        if (!mobilePhotoSesudah && !isSuperAdminMode()) {
+          showToast("Wajib mengambil Foto 3 (Sesudah 100%) terlebih dahulu untuk menyelesaikan laporan!", "warning");
+          const c3 = document.getElementById("slot-sesudah");
+          if (c3) c3.scrollIntoView({ behavior: "smooth", block: "center" });
+          return;
+        }
+        let existingIndex = -1;
+        if (activeEditingReportId) {
+          existingIndex = list.findIndex(r => String(r.id) === String(activeEditingReportId) || String(r.noPekerjaan) === String(activeEditingReportId));
+        }
+        if (existingIndex === -1) {
+          existingIndex = list.findIndex(r => r.tugasKe === (mobileSelectedTugas || "Tugas 1") && r.status !== 'selesai');
+        }
+
+        const reportId = existingIndex !== -1 ? (list[existingIndex].id || list[existingIndex].noPekerjaan) : generateNextJobNumber();
+        const oldLap = existingIndex !== -1 ? list[existingIndex] : {};
+        const presentNames = teamMembers.filter(m => m.present).map(m => m.name).join(", ");
+
+        const fotoList = [];
+        if (oldLap.foto && oldLap.foto[0] && oldLap.foto[0].src) {
+          fotoList.push(oldLap.foto[0]);
+        } else if (mobilePhotoSebelum) {
+          fotoList.push({ src: mobilePhotoSebelum, timestamp: tgl, name: "sebelum_" + reportId + ".jpg", tahap: "Sebelum (0%)" });
+        }
+        if (oldLap.foto && oldLap.foto[1] && oldLap.foto[1].src) {
+          fotoList.push(oldLap.foto[1]);
+        } else if (mobilePhotoProses) {
+          fotoList.push({ src: mobilePhotoProses, timestamp: tgl, name: "proses_" + reportId + ".jpg", tahap: "Proses (50%)" });
+        }
+        if (mobilePhotoSesudah) {
+          fotoList.push({ src: mobilePhotoSesudah, timestamp: tgl, name: "sesudah_" + reportId + ".jpg", tahap: "Sesudah (100%)" });
+        }
+
+        const updatedReport = {
+          ...oldLap,
+          id: oldLap.id || reportId,
+          noPekerjaan: oldLap.noPekerjaan || reportId,
+          minggu: oldLap.minggu || periodeHarian,
+          rw: mobileRw || oldLap.rw || "RW 01",
+          kat: mobileSelectedKat || oldLap.kat || "kebersihan",
+          tugasKe: mobileSelectedTugas || oldLap.tugasKe || "Tugas 1",
+          jenisPekerjaan: mobileSelectedJob || oldLap.jenisPekerjaan,
+          judul: (mobileSelectedTugas || oldLap.tugasKe || "Tugas 1") + ": " + (mobileSelectedJob || oldLap.jenisPekerjaan) + " - " + activeAddr,
+          targetMeter: targetMeterVal || oldLap.targetMeter || oldLap.target_meter || "",
+          deskripsi: catatan || oldLap.deskripsi || ("Penanganan " + (mobileSelectedJob || "").toLowerCase() + " di " + activeAddr + "."),
+          alamat: activeAddr,
+          lokasiDetail: patokanVal || oldLap.lokasiDetail || ("Lokasi pengerjaan di area " + mobileRw),
+          petugas: officer,
+          regu: mobileRegu || oldLap.regu || "Regu 1",
+          role: mobileOfficerRole,
+          noHp: noHp,
+          jumlahPetugas: jmlPetugas,
+          anggotaHadir: presentNames || oldLap.anggotaHadir,
+          wilayah: currentUser ? currentUser.wilayah : "jaktim",
+          kelurahan: "Kel. Pekayon",
+          status: "belum",
+          progres: 100,
+          tanggal: tgl,
+          isoDate: currentCalendarDateStr || (now.toISOString().split("T")[0]),
+          gpsLat: loc.lat,
+          gpsLng: loc.lng,
+          kendala: catatan || oldLap.kendala || "Pekerjaan tuntas diselesaikan dengan hasil bersih dan rapi.",
+          foto: fotoList
+        };
+
+        if (existingIndex !== -1) {
+          list[existingIndex] = updatedReport;
+        } else {
+          list.unshift(updatedReport);
+        }
+        await saveLaporanDB(list);
+        userReports = list;
+
+        localStorage.removeItem("silap_active_task_id");
+        activeEditingReportId = null;
+        mobileProgres = 0;
+
+        showToast("✓ Laporan #" + (updatedReport.noPekerjaan || reportId) + " Berhasil Terkirim (100%) & masuk antrean Verifikasi Admin!", "success");
+        clearFormDraft();
+        resetFormFields();
+        updateTaskProgressStates();
+        renderUserHistory();
+        goToStep(1);
+        switchUserTab("history");
       }
-      if (existingIndex === -1) {
-        existingIndex = list.findIndex(r => r.tugasKe === (mobileSelectedTugas || "Tugas 1") && r.status !== 'selesai');
-      }
-
-      const reportId = existingIndex !== -1 ? (list[existingIndex].id || list[existingIndex].noPekerjaan) : generateNextJobNumber();
-      const oldLap = existingIndex !== -1 ? list[existingIndex] : {};
-      const presentNames = teamMembers.filter(m => m.present).map(m => m.name).join(", ");
-
-      const fotoList = [];
-      if (oldLap.foto && oldLap.foto[0] && oldLap.foto[0].src) {
-        fotoList.push(oldLap.foto[0]);
-      } else if (mobilePhotoSebelum) {
-        fotoList.push({ src: mobilePhotoSebelum, timestamp: tgl, name: "sebelum_" + reportId + ".jpg", tahap: "Sebelum (0%)" });
-      }
-      if (mobilePhotoProses) {
-        fotoList.push({ src: mobilePhotoProses, timestamp: tgl, name: "proses_" + reportId + ".jpg", tahap: "Proses (50%)" });
-      }
-
-      const updatedReport = {
-        ...oldLap,
-        id: oldLap.id || reportId,
-        noPekerjaan: oldLap.noPekerjaan || reportId,
-        minggu: oldLap.minggu || periodeHarian,
-        rw: mobileRw || oldLap.rw || "RW 01",
-        kat: mobileSelectedKat || oldLap.kat || "kebersihan",
-        tugasKe: mobileSelectedTugas || oldLap.tugasKe || "Tugas 1",
-        jenisPekerjaan: mobileSelectedJob || oldLap.jenisPekerjaan,
-        judul: (mobileSelectedTugas || oldLap.tugasKe || "Tugas 1") + ": " + (mobileSelectedJob || oldLap.jenisPekerjaan) + " - " + activeAddr,
-        targetMeter: targetMeterVal || oldLap.targetMeter || oldLap.target_meter || "",
-        deskripsi: catatan || oldLap.deskripsi || ("Penanganan " + (mobileSelectedJob || "").toLowerCase() + " di " + activeAddr + "."),
-        alamat: activeAddr,
-        lokasiDetail: patokanVal || oldLap.lokasiDetail || ("Lokasi pengerjaan di area " + mobileRw),
-        petugas: officer,
-        regu: mobileRegu || oldLap.regu || "Regu 1",
-        role: mobileOfficerRole,
-        noHp: noHp,
-        jumlahPetugas: jmlPetugas,
-        anggotaHadir: presentNames || oldLap.anggotaHadir,
-        wilayah: currentUser ? currentUser.wilayah : "jaktim",
-        kelurahan: "Kel. Pekayon",
-        status: "proses",
-        progres: 50,
-        tanggal: tgl,
-        isoDate: currentCalendarDateStr || (now.toISOString().split("T")[0]),
-        gpsLat: loc.lat,
-        gpsLng: loc.lng,
-        kendala: catatan || oldLap.kendala || "Pekerjaan sedang berlangsung di lapangan.",
-        foto: fotoList
-      };
-
-      if (existingIndex !== -1) {
-        list[existingIndex] = updatedReport;
-      } else {
-        list.unshift(updatedReport);
-      }
-      await saveLaporanDB(list);
-      userReports = list;
-
-      activeEditingReportId = updatedReport.id || updatedReport.noPekerjaan;
-      localStorage.setItem("silap_active_task_id", activeEditingReportId);
-      mobileProgres = 100;
-
-      showToast("Progres Lapangan (50%) berhasil dikirim! Tahap 100% sekarang terbuka. Silakan ambil Foto Sesudah!", "success");
-      updateTaskProgressStates();
-      renderUserHistory();
-
-      // Langsung bertahan di Langkah 2
-      switchUserTab("form");
-      goToStep(2);
-      updateSesiState(updatedReport);
-      setTimeout(() => {
-        const c3 = document.getElementById("slot-sesudah");
-        if (c3) c3.scrollIntoView({ behavior: "smooth", block: "center" });
-      }, 150);
-      return;
+    } catch (err) {
+      console.error("Gagal mengirim laporan:", err);
+      showToast("Gagal menyimpan laporan: " + (err && err.message ? err.message : "Kesalahan sistem"), "danger");
+    } finally {
+      setSubmitButtonLoading(false);
+      updateSesiState();
     }
-
-    // -------------------------------------------------------------
-    // TAHAP 3: KIRIM LAPORAN TUNTAS (100% SELESAI)
-    // -------------------------------------------------------------
-    {
-      if (!mobilePhotoSesudah && !isSuperAdminMode()) {
-        showToast("Wajib mengambil Foto 3 (Sesudah 100%) terlebih dahulu untuk menyelesaikan laporan!", "warning");
-        const c3 = document.getElementById("slot-sesudah");
-        if (c3) c3.scrollIntoView({ behavior: "smooth", block: "center" });
-        return;
-      }
-      let existingIndex = -1;
-      if (activeEditingReportId) {
-        existingIndex = list.findIndex(r => String(r.id) === String(activeEditingReportId) || String(r.noPekerjaan) === String(activeEditingReportId));
-      }
-      if (existingIndex === -1) {
-        existingIndex = list.findIndex(r => r.tugasKe === (mobileSelectedTugas || "Tugas 1") && r.status !== 'selesai');
-      }
-
-      const reportId = existingIndex !== -1 ? (list[existingIndex].id || list[existingIndex].noPekerjaan) : generateNextJobNumber();
-      const oldLap = existingIndex !== -1 ? list[existingIndex] : {};
-      const presentNames = teamMembers.filter(m => m.present).map(m => m.name).join(", ");
-
-      const fotoList = [];
-      if (oldLap.foto && oldLap.foto[0] && oldLap.foto[0].src) {
-        fotoList.push(oldLap.foto[0]);
-      } else if (mobilePhotoSebelum) {
-        fotoList.push({ src: mobilePhotoSebelum, timestamp: tgl, name: "sebelum_" + reportId + ".jpg", tahap: "Sebelum (0%)" });
-      }
-      if (oldLap.foto && oldLap.foto[1] && oldLap.foto[1].src) {
-        fotoList.push(oldLap.foto[1]);
-      } else if (mobilePhotoProses) {
-        fotoList.push({ src: mobilePhotoProses, timestamp: tgl, name: "proses_" + reportId + ".jpg", tahap: "Proses (50%)" });
-      }
-      if (mobilePhotoSesudah) {
-        fotoList.push({ src: mobilePhotoSesudah, timestamp: tgl, name: "sesudah_" + reportId + ".jpg", tahap: "Sesudah (100%)" });
-      }
-
-      const updatedReport = {
-        ...oldLap,
-        id: oldLap.id || reportId,
-        noPekerjaan: oldLap.noPekerjaan || reportId,
-        minggu: oldLap.minggu || periodeHarian,
-        rw: mobileRw || oldLap.rw || "RW 01",
-        kat: mobileSelectedKat || oldLap.kat || "kebersihan",
-        tugasKe: mobileSelectedTugas || oldLap.tugasKe || "Tugas 1",
-        jenisPekerjaan: mobileSelectedJob || oldLap.jenisPekerjaan,
-        judul: (mobileSelectedTugas || oldLap.tugasKe || "Tugas 1") + ": " + (mobileSelectedJob || oldLap.jenisPekerjaan) + " - " + activeAddr,
-        targetMeter: targetMeterVal || oldLap.targetMeter || oldLap.target_meter || "",
-        deskripsi: catatan || oldLap.deskripsi || ("Penanganan " + (mobileSelectedJob || "").toLowerCase() + " di " + activeAddr + "."),
-        alamat: activeAddr,
-        lokasiDetail: patokanVal || oldLap.lokasiDetail || ("Lokasi pengerjaan di area " + mobileRw),
-        petugas: officer,
-        regu: mobileRegu || oldLap.regu || "Regu 1",
-        role: mobileOfficerRole,
-        noHp: noHp,
-        jumlahPetugas: jmlPetugas,
-        anggotaHadir: presentNames || oldLap.anggotaHadir,
-        wilayah: currentUser ? currentUser.wilayah : "jaktim",
-        kelurahan: "Kel. Pekayon",
-        status: "belum",
-        progres: 100,
-        tanggal: tgl,
-        isoDate: currentCalendarDateStr || (now.toISOString().split("T")[0]),
-        gpsLat: loc.lat,
-        gpsLng: loc.lng,
-        kendala: catatan || oldLap.kendala || "Pekerjaan tuntas diselesaikan dengan hasil bersih dan rapi.",
-        foto: fotoList
-      };
-
-      if (existingIndex !== -1) {
-        list[existingIndex] = updatedReport;
-      } else {
-        list.unshift(updatedReport);
-      }
-      await saveLaporanDB(list);
-      userReports = list;
-
-      localStorage.removeItem("silap_active_task_id");
-      activeEditingReportId = null;
-      mobileProgres = 0;
-
-      showToast("Laporan #" + (updatedReport.noPekerjaan || reportId) + " (" + (updatedReport.tugasKe || "Tugas 1") + ") berhasil dikirim (100%) & masuk antrean Verifikasi Admin!", "success");
-      clearFormDraft();
-      resetFormFields();
-      updateTaskProgressStates();
-      renderUserHistory();
-      goToStep(1);
-      switchUserTab("history");
-    }
+  }
   }
 
   // ==========================================================
