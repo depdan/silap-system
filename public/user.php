@@ -6538,7 +6538,6 @@ try {
       updateSesiState();
     }
   }
-  }
 
   // ==========================================================
   // 6. RIWAYAT LAPORAN DIPISAHKAN PER-REGU & PERIODE WAKTU
