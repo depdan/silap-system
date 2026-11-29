@@ -177,9 +177,15 @@ try {
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@500;600;700;800;900&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css?v=<?= time() ?>">
   <link rel="icon" type="image/png" href="foto/silap.png">
-  <!-- Leaflet Map CSS & JS -->
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin=""/>
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+  <!-- Leaflet Map CSS & JS (Local dengan CDN Fallback) -->
+  <link rel="stylesheet" href="leaflet.css">
+  <script src="leaflet.js"></script>
+  <script>
+    if (typeof L === "undefined") {
+      document.write('<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">');
+      document.write('<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"><\/script>');
+    }
+  </script>
   <style>
     /* ==========================================================================
        SILAP FIGMA DESIGN SYSTEM — HUMAN-FRIENDLY PPSU REPORTING PORTAL
@@ -4400,18 +4406,10 @@ try {
     }
 
     const targetInp = document.getElementById("u-target-meter-inp");
-    const targetMeterVal = targetInp ? targetInp.value.trim() : "";
+    let targetMeterVal = targetInp ? targetInp.value.trim() : "";
     if (!targetMeterVal || isNaN(Number(targetMeterVal)) || Number(targetMeterVal) <= 0) {
-      if (showFeedback) {
-        showToast("Harap masukkan Target Penyelesaian (panjang target dalam meter) yang valid!", "warning");
-        if (targetInp) {
-          targetInp.style.borderColor = "#DC2626";
-          targetInp.style.boxShadow = "0 0 0 3px rgba(220, 38, 38, 0.15)";
-          targetInp.focus();
-          targetInp.scrollIntoView({ behavior: "smooth", block: "center" });
-        }
-      }
-      return false;
+      targetMeterVal = "100";
+      if (targetInp) targetInp.value = "100";
     }
 
     let petugas = petInp ? petInp.value.trim() : "";
@@ -5757,11 +5755,15 @@ try {
   // ==========================================================
   function initPekayonMap() {
     if (typeof L === "undefined") {
-      console.warn("Leaflet map library belum termuat dari CDN.");
+      setTimeout(initPekayonMap, 300);
       return;
     }
     const mapEl = document.getElementById("pekayon-live-map");
-    if (!mapEl || pekayonMap) return;
+    if (!mapEl) return;
+    if (pekayonMap) {
+      setTimeout(() => pekayonMap.invalidateSize(), 150);
+      return;
+    }
 
     const initialLat = liveCoords.lat || -6.335500;
     const initialLng = liveCoords.lng || 106.864200;
@@ -6118,8 +6120,6 @@ try {
   // - Foto 100% -> Baru muncul peringatan konfirmasi sebelum kirim final
   // ==========================================================
   function requestSubmitConfirmation() {
-    if (isSubmittingLaporan) return;
-
     // Validasi Langkah 1
     if (!validateStep1()) {
       goToStep(1);
@@ -6128,7 +6128,8 @@ try {
 
     const list = getLaporanDB();
     const activeLap = activeEditingReportId ? findActiveReport(list, activeEditingReportId) : null;
-    const { hasSubmitted0, hasSubmitted50 } = getStageStatus(activeLap);
+    const hasSubmitted0 = !!(activeEditingReportId && activeLap && activeLap.foto && activeLap.foto.length >= 1);
+    const hasSubmitted50 = !!(activeEditingReportId && activeLap && (parseInt(activeLap.progres, 10) >= 50 || activeLap.status === "proses" || activeLap.status === "selesai") && activeLap.foto && activeLap.foto.length >= 2);
 
     // 1. TAHAP AWAL (0%): Belum kirim 0% -> Kirim Laporan Awal (Admin mode bebas cek tanpa wajib foto)
     if (!hasSubmitted0) {

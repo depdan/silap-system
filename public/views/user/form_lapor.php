@@ -232,11 +232,11 @@
 
             <div class="form-field-item" style="margin-bottom:0;">
               <div class="field-label">
-                <span>Panjang Target Pengerjaan (Meter)&nbsp;<span style="color:#DC2626;font-weight:800;">*</span></span>
-                <span class="field-tag-required">Wajib Diisi</span>
+                <span>Panjang Target Pengerjaan (Meter)&nbsp;<span style="color:#64748B;font-weight:600;font-size:0.75rem;">(Opsional)</span></span>
+                <span class="field-tag-optional">Default 100m</span>
               </div>
               <div style="position:relative; display:flex; align-items:center;">
-                <input type="number" id="u-target-meter-inp" class="u-input-field" placeholder="Ketik target meter (contoh: 100)" value="" min="1" step="any" style="padding-right: 68px; font-weight:700; font-size:1rem;" oninput="triggerDraftAutoSave(); this.style.borderColor=''; this.style.boxShadow='';" required>
+                <input type="number" id="u-target-meter-inp" class="u-input-field" placeholder="Ketik target meter (contoh: 100)" value="" min="1" step="any" style="padding-right: 68px; font-weight:700; font-size:1rem;" oninput="triggerDraftAutoSave(); this.style.borderColor=''; this.style.boxShadow='';">
                 <span style="position:absolute; right:12px; font-weight:800; color:#059669; font-size:12px; pointer-events:none; background:#ECFDF5; padding:3px 8px; border-radius:6px; border:1px solid #A7F3D0;">Meter</span>
               </div>
               <div style="font-size:0.75rem; color:#64748B; margin-top:6px; line-height:1.4;">Target estimasi panjang atau bentangan fisik penanganan lapangan (dalam satuan Meter).</div>
